@@ -31,7 +31,7 @@ manifest, the declaration and the conformance checks, and no skills yet.
 ## Checks
 
 ```sh
-pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.1.0-rc.1 filierai-hub check plugin --root .
+pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.1.0 filierai-hub check plugin --root .
 ```
 
 Exit code 0 passes, 1 fails, 2 is a usage error.

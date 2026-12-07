@@ -34,7 +34,7 @@ works on its own.
 To run the checks locally:
 
 ```sh
-pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.1.0-rc.1 filierai-hub check plugin --root .
+pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.1.0 filierai-hub check plugin --root .
 ```
 
 ## License
