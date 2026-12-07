@@ -1,4 +1,4 @@
-<!-- Generated from filierai-hub 0.1.0-rc.1 (principles 0.2). Do not edit. -->
+<!-- Generated from filierai-hub 0.1.0 (principles 0.2). Do not edit. -->
 Principles version: 0.2
 
 # Plugin principles

@@ -13,6 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: MrBogomips/filierai-hub@v0.1.0-rc.1
+      - uses: MrBogomips/filierai-hub@v0.1.0
         with:
           mode: plugin
