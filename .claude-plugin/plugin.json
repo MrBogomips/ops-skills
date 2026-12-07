@@ -1,0 +1,9 @@
+{
+  "name": "ops-skills",
+  "version": "0.1.0",
+  "description": "Skills for platform and operations work: delivery pipelines, observability, environments, resilience.",
+  "author": {
+    "name": "Giovanni Costagliola"
+  },
+  "license": "MIT"
+}

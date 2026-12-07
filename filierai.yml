@@ -1,0 +1,5 @@
+contract: "0.2"
+principles: "0.2"
+taxonomy: "0.4"
+skills: {}
+decisions_register: adr
