@@ -33,7 +33,7 @@ push or call an API that changes anything. Bash is for read-only commands only: 
    scope does not hold, and list it in the coverage section with the reason.
 4. Severity is the rule's own: never raise or lower it. A defect outside the catalog gets `—` as its rule and the
    severity of the closest rule, said in the finding.
-5. A finding covered by an accepted decision goes in "Project exceptions", not in the findings.
+5. A finding covered by an accepted decision goes in "Waived by the project", not in the findings.
 
 ## Report
 
@@ -50,9 +50,9 @@ Date: <YYYY-MM-DD> · Scope: <workflows and scripts read> · Commit: <sha> · De
 | # | Severity | Rule | Where | Finding | Correction |
 |---|---|---|---|---|---|
 
-## Project exceptions
+## Waived by the project
 
-| Rule | Decision | Scope |
+| Rule | Decision | Where it applies |
 |---|---|---|
 
 ## Decisions needed
@@ -69,4 +69,4 @@ not_run: []
 ```
 ~~~
 
-`where` is always `path:line`. The verdict counts the findings only, not the exceptions.
+`where` is always `path:line`. The verdict counts the findings only, not the waived cases.

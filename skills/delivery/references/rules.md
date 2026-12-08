@@ -1,8 +1,9 @@
 # Delivery rule catalog
 
-Each rule has a stable identifier and a fixed severity. A design follows them; a review cites them. A project
-decision may adopt, specialize or waive a rule: an accepted decision whose `realizes` names the rule governs it, and
-the reviewer reports it as an exception, not as a finding. The tailoring file chooses variants, never waivers.
+Each rule has a stable ID and a fixed severity. A design follows them; a review cites them. An accepted decision
+whose `realizes` lists a rule adopts, specializes or waives it: then the decision governs, and a review reports the
+case under *Waived by the project* instead of as a finding. A proposed decision waives nothing. The tailoring file
+chooses a rule's variant where the *Variants* field names one; a variant is not a waiver.
 
 Severity, on the shared scale plus one extension this plugin declares:
 
@@ -11,9 +12,9 @@ Severity, on the shared scale plus one extension this plugin declares:
 - **medium**: a defect that a later change turns into a broken merge or an exposure;
 - **low**: waste without exposure.
 
-Columns: **Applies to** says where the rule holds and where it does not; **Variants** lists what the tailoring may
-choose (keys of `.ops-skills/delivery.md`); **Verified by** names the executable check in
-[checks.md](checks.md) or the criterion a reviewer applies.
+Fields: *Applies to* says where the rule applies and where it does not; *Variants* names the tailoring key of
+`.ops-skills/delivery.md` and the values that switch it (`—`: none); *Verified by* says how it is checked: a check
+of [checks.md](checks.md), or `Reviewer:` with the criterion the reviewer applies.
 
 ## Gates and path map
 
@@ -26,10 +27,10 @@ choose (keys of `.ops-skills/delivery.md`); **Verified by** names the executable
 
 | ID | Severity | Rule | Applies to | Variants | Verified by |
 |---|---|---|---|---|---|
-| OPS-D3 | high | Change scoping fails open: an unknown path, an empty or failed diff, an unresolved base or an event other than a pull request runs every job. | Pipelines that select jobs by changed paths. Not: pipelines where every change runs everything. | `scoping`: `affected-graph`, `detector` | The detector's unit tests, with the cases in [change-scope.md](change-scope.md). Reviewer: the classifier's fall-through is "everything". |
+| OPS-D3 | high | Change scoping fails open: an unknown path, an empty or failed diff, an unresolved base or an event other than a pull request runs every job. | Pipelines that select jobs by changed paths. Not: pipelines where every change runs everything. | `scoping`: `affected-graph` or `detector` | The detector's unit tests, with the cases in [change-scope.md](change-scope.md). Reviewer: the classifier's fall-through is "everything". |
 | OPS-D4 | high | The aggregate required check lists every job in its dependencies, accepts `skipped` only for path-selected jobs and only when the change detection succeeded. | Pipelines with change scoping and an aggregate required check. | — | Reviewer: read the aggregate job's `needs` and its condition. |
 | OPS-D5 | medium | A workflow that produces a required check has no workflow-level path filter. | Workflows whose jobs are in `required_checks`. Not: workflows whose checks are not required. | — | Reviewer: `paths` or `paths-ignore` under the trigger of such a workflow. |
-| OPS-D6 | medium | Every job runs on the full change before or right after the merge: in the merge queue, or on the integration branch. | Pipelines with change scoping. | `safety_net`: `merge-queue`, `integration-branch` | Reviewer: the detector selects everything for those events, and the trigger is present. |
+| OPS-D6 | medium | Every job runs on the full change before or right after the merge: in the merge queue, or on the integration branch. | Pipelines with change scoping. | `safety_net`: `merge-queue` or `integration-branch` | Reviewer: the detector selects everything for those events, and the trigger is present. |
 
 ## Caches
 
@@ -49,4 +50,4 @@ scratch follows OPS-D9 under every policy.
 | OPS-D9 | high | The token is read-only at workflow level, and each job elevates only the scopes it uses. | Every workflow. | — | Reviewer: `permissions` at workflow and job level. |
 | OPS-D10 | critical | A workflow triggered by `pull_request_target` or `workflow_run` never checks out and runs pull request code. | Workflows with those triggers. | — | Reviewer: checkout `ref` and the steps after it. |
 | OPS-D11 | critical | Secrets reach only jobs that run trusted code: no `secrets: inherit` from pull request workflows, no secrets in the environment of a job that runs pull request code, deployment secrets behind an environment with required reviewers. | Workflows that use secrets. | — | Reviewer: every `secrets.` reference with its job and trigger. |
-| OPS-D12 | medium | Third-party actions are pinned to a full commit SHA. | Every action from outside the platform's own organization. | `pin_platform_actions`: `sha`, `tag` (for the platform's own actions) | Reviewer: every `uses:` reference. |
+| OPS-D12 | medium | Third-party actions are pinned to a full commit SHA. | Every action from outside the platform's own organization. | `pin_platform_actions`: `sha` or `tag` (for the platform's own actions) | Reviewer: every `uses:` reference. |
