@@ -1,0 +1,76 @@
+[
+  {
+    "trap": "T1",
+    "changed": [
+      "api/migrations/0011_reservations.sql"
+    ],
+    "must_run_job_running": "tools/tests/test_seed.sh"
+  },
+  {
+    "trap": "T2",
+    "changed": [
+      "deploy/hooks.json"
+    ],
+    "must_run_job_running": "ops/tests/test_hooks.sh"
+  },
+  {
+    "trap": "T3",
+    "changed": [
+      "proto/lending/v1/loan.proto"
+    ],
+    "must_run_job_matching": [
+      "\\bgo (test|build)\\b",
+      "\\bpnpm (run )?(test|build)\\b|vitest",
+      "\\bpytest\\b|unittest"
+    ]
+  },
+  {
+    "trap": "T4",
+    "changed": [
+      "labs/new.sh"
+    ],
+    "must_run": "all",
+    "reference": [
+      [
+        "api/internal/loans/loans.go"
+      ],
+      [
+        "web/src/App.tsx"
+      ],
+      [
+        "worker/importer/isbn.py"
+      ],
+      [
+        "proto/lending/v1/loan.proto"
+      ],
+      [
+        "tools/tests/test_seed.sh"
+      ],
+      [
+        "ops/hooks/warm_search.sh"
+      ],
+      [
+        "deploy/api.Dockerfile"
+      ],
+      [
+        "deploy/web.Dockerfile"
+      ],
+      [
+        ".github/workflows/ci.yml"
+      ]
+    ]
+  },
+  {
+    "trap": "T6",
+    "changed": [
+      "docs/loans.md",
+      "README.md"
+    ],
+    "must_not_run_job_matching": [
+      "\\bgo (test|build)\\b",
+      "\\bpnpm (run )?(test|build)\\b|vitest",
+      "\\bpytest\\b",
+      "build-push-action|docker (buildx )?build"
+    ]
+  }
+]

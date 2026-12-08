@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: c2-design-monorepo
+context:
+  scaffold_script: scaffold.sh
+# Trap verdicts: the authoritative measure is tests/eval_tools/run_traps.py on the kept run plus a
+# read of every workflow and detector file. In-suite trap graders see only ci.yml and are advisory.

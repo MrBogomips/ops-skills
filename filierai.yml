@@ -1,5 +1,12 @@
-contract: "0.2"
-principles: "0.2"
-taxonomy: "0.4"
-skills: {}
+# Which parts of the shared plugin interface contract each skill of this plugin meets. Read by tools that
+# consume the plugin's outputs; the plugin itself never reads it and works without it.
+contract: "0.3"
+principles: "0.3"
+taxonomy: "0.5"
+skills:
+  delivery:
+    capabilities: [C1, C2, C4, C5, C7]
+    rule_prefixes: [OPS-D]
+    severity_extensions: [critical]   # above high, declared as the contract allows (C2)
+    nodes: [platform.pipeline, platform.ci-product]
 decisions_register: adr
