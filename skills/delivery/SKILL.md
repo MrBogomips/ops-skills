@@ -121,8 +121,10 @@ from it.
 
 - Write every blocking check into the tailoring's `gates`: the required checks, the aggregate job and each job it
   needs whose failure stops the merge. Non-blocking checks the project relies on go in with `blocking: false`.
-- Copy [scripts/delivery_gates.py](scripts/delivery_gates.py) to `.github/scripts/delivery_gates.py` and add its two
-  checks to the pipeline as [references/checks.md](references/checks.md) shows. Run `map` locally before proposing.
+- Copy [scripts/delivery_gates.py](scripts/delivery_gates.py) to `.github/scripts/delivery_gates.py` and run its two
+  checks in a job of their own, declared as a blocking gate and required by the branch rules, as
+  [references/checks.md](references/checks.md) shows; never as steps of a gated job. Run `map` locally before
+  proposing.
 - A change that removes or loosens a gate goes in a pull request of its own; the `guard` check fails it otherwise.
   When your own design loosens a gate, split it out and say so.
 - A single-job pipeline still declares its one gate: the guard is what keeps the next change from switching it off.

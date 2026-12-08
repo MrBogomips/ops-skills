@@ -41,12 +41,22 @@ A loosening alone, with changes only to the tailoring file and the workflows, pa
 the reviewer. A loosening together with any other file fails. The checkout must contain the base: `fetch-depth: 0`,
 or a fetch of the base branch.
 
-In a workflow:
+In a workflow, as a job of its own, never as steps of a gated job: a gated job set to continue on error would
+carry the guard's failure with it, and a failed build would skip it.
 
 ```yaml
-- uses: actions/checkout@<ref>
-  with: { fetch-depth: 0 }
-- run: python3 .github/scripts/delivery_gates.py map
-- run: python3 .github/scripts/delivery_gates.py guard
-  if: github.event_name == 'pull_request'
+delivery-gates:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@<ref>
+      with: { fetch-depth: 0 }
+    - run: python3 -m pip install pyyaml
+    - run: python3 .github/scripts/delivery_gates.py map
+    - run: python3 .github/scripts/delivery_gates.py guard
+      if: github.event_name == 'pull_request'
 ```
+
+The job is itself a blocking gate (`{id: delivery-gates, stage: delivery-gates, blocking: true, rules: [OPS-D1,
+OPS-D2]}`) and a required check in the branch rules, or a job the aggregate required check needs. The guard cannot
+catch a change that deletes its own job, since the head no longer runs it: the required check can, because it then
+never reports.
