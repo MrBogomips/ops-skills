@@ -1,5 +1,5 @@
-<!-- Generated from filierai-hub 0.1.0 (principles 0.2). Do not edit. -->
-Principles version: 0.2
+<!-- Generated from filierai-hub 0.2.0 (principles 0.3). Do not edit. -->
+Principles version: 0.3
 
 # Plugin principles
 
@@ -40,3 +40,9 @@ other tools and agents can use without asking for explanations.
 14. **One home for each piece of information.** The plugin does not copy what another tool already keeps: it
     points to it.
 15. **Works on its own.** The plugin does not depend on whoever consumes its outputs and does not know their name.
+
+## On the shoulders of the model
+
+16. **The plugin steers the model; it does not teach it what it can already do.** Content enters the plugin only if
+    it fixes a choice, makes the outputs repeatable and comparable, or fills a gap in the model that was observed and
+    documented. What the model increasingly does well on its own, the plugin does not repeat.

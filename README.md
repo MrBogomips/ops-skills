@@ -11,8 +11,15 @@ reviewed against the same rules.
 
 ## Status
 
-Version 0.1.0 is the conformant skeleton: manifest, declaration, generated principles copy and conformance checks.
-It ships no skills yet; they arrive in later releases.
+The plugin ships one skill, `delivery`, with its reviewer agent `delivery-reviewer`. Observability, environments
+and resilience arrive in later releases.
+
+## Skills
+
+- [`delivery`](skills/delivery/README.md): designs, optimizes, surveys and reviews CI/CD pipelines, GitHub Actions
+  first, for pull request feedback time and billed minutes. Blocking gates and the path map are declared in the
+  project's `.ops-skills/delivery.md`, and two checks keep the pipeline in line with them: a change cannot switch a
+  gate off along with other code. Projects tailored for the earlier `cicd-pipelines` skill migrate with one command.
 
 ## Scope
 
@@ -34,7 +41,7 @@ works on its own.
 To run the checks locally:
 
 ```sh
-pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.1.0 filierai-hub check plugin --root .
+pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.2.0 filierai-hub check plugin --root .
 ```
 
 ## License
