@@ -3,8 +3,9 @@
 
 Subcommands, run from the project root:
 
-  map     every job named in `gates` and `paths` exists in the workflows, the job of a blocking gate does
-          not continue on error, and a pipeline with jobs declares at least one gate (OPS-D1, OPS-D2);
+  map     every job named in `gates`, `paths` and `branches` exists in the workflows, the job of a blocking
+          gate does not continue on error, a pipeline with jobs declares at least one gate, and the declared
+          branches keep a full verification on pre-production and production (OPS-D1, OPS-D2, OPS-D6, OPS-D13);
   guard   a change that removes or loosens a blocking gate carries nothing but the tailoring file and the
           workflows (OPS-D1).
 
@@ -35,6 +36,9 @@ PLUGIN, VERSION = "ops-skills", "0.2.0"  # the plugin's manifest; a unit test ke
 SCRIPT = "skills/delivery/scripts/delivery_gates.py"
 TRACE_VARIABLE = "HARNESS_TRACE_DIR"
 OUTCOMES = {PASS: "ok", FAIL: "failed", NOT_RUN: "not_run"}
+ROLES = ("development", "acceptance", "pre-production", "production")
+VERIFICATIONS = ("full", "scoped", "light")
+PROMOTION_ROLES = ("pre-production", "production")
 
 try:
     import yaml
@@ -108,6 +112,31 @@ def path_stages(data: dict, where: str) -> list[str]:
             raise Invalid(f"{where}: paths[{i}] needs a list of stages")
         stages += [str(s) for s in entry.get("stages") or []]
     return stages
+
+
+def branch_findings(data: dict, where: str, jobs: dict) -> list[str]:
+    """Findings on the declared `branches`: roles, depth of verification and deferred jobs."""
+    findings = []
+    for i, entry in enumerate(data.get("branches") or []):
+        if not isinstance(entry, dict) or not entry.get("name"):
+            findings.append(f"{where}: branches[{i}] needs a name (OPS-D6)")
+            continue
+        name, role, depth = entry["name"], entry.get("role"), entry.get("verification")
+        deferred = entry.get("deferred") or []
+        if role not in ROLES:
+            findings.append(f"{where}: branch {name}: role must be one of {', '.join(ROLES)} (OPS-D6)")
+        if depth not in VERIFICATIONS:
+            findings.append(f"{where}: branch {name}: verification must be one of {', '.join(VERIFICATIONS)} (OPS-D6)")
+        elif role in PROMOTION_ROLES and depth != "full":
+            findings.append(f"{where}: branch {name}: a {role} branch is verified in full, not {depth} (OPS-D13)")
+        if not isinstance(deferred, list):
+            findings.append(f"{where}: branch {name}: deferred must be a list of jobs (OPS-D6)")
+            continue
+        if deferred and depth != "light":
+            findings.append(f"{where}: branch {name}: deferred jobs need verification light (OPS-D6)")
+        findings += [f"{where}: branch {name}: deferred job {job} is not in the workflows (OPS-D2)"
+                     for job in sorted(map(str, deferred)) if job not in jobs]
+    return findings
 
 
 def job_line(text: str, job: str) -> int:
@@ -203,7 +232,7 @@ def check_map(tailoring: str) -> list[str]:
     for stage in sorted(set(path_stages(data, tailoring))):
         if stage not in jobs:
             findings.append(f"{tailoring}: paths: no job {stage} in the workflows (OPS-D2)")
-    return findings
+    return findings + branch_findings(data, tailoring, jobs)
 
 
 def loosenings(old: dict[str, Gate], new: dict[str, Gate], old_jobs: dict[str, Job],

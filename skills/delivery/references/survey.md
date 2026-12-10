@@ -63,6 +63,14 @@ cache of their own. `Saved from` is the condition as written, or "every run".
 
 A change detector, an affected-graph command, workflow-level path filters, or "none: every change runs everything".
 
+### Branches and scheduled runs
+
+| Branch or schedule | Trigger | Where | What runs |
+|---|---|---|---|
+
+The branches pull requests target or deployments start from, with the jobs each runs, and every `schedule` trigger
+with what it runs and against which base ("the whole repository" when it diffs against nothing).
+
 ### Third-party actions
 
 | Action | Reference | Where |
