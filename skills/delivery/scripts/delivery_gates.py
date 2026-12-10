@@ -10,21 +10,31 @@ Subcommands, run from the project root:
 
 Exit status: 0 passed, 1 failed, 2 not run. The last line states the outcome.
 Requires Python 3.9+ and PyYAML.
+
+When the environment variable HARNESS_TRACE_DIR names a folder, each run appends one event to
+`<plugin>.jsonl` there: names, times and the outcome only. The file is copied alone into projects, so
+the writer is inline and the plugin's name and version are constants.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 TAILORING = ".ops-skills/delivery.md"
 WORKFLOWS = ".github/workflows"
 PASS, FAIL, NOT_RUN = 0, 1, 2
+PLUGIN, VERSION = "ops-skills", "0.2.0"  # the plugin's manifest; a unit test keeps them equal
+SCRIPT = "skills/delivery/scripts/delivery_gates.py"
+TRACE_VARIABLE = "HARNESS_TRACE_DIR"
+OUTCOMES = {PASS: "ok", FAIL: "failed", NOT_RUN: "not_run"}
 
 try:
     import yaml
@@ -249,10 +259,47 @@ def check_guard(tailoring: str, base: str) -> tuple[list[str], list[str]]:
     return findings, []
 
 
+# ---------------------------------------------------------------- trace
+
+
+def write_trace(started: float, elapsed_s: float, outcome: str) -> None:
+    """Append this run's event in one binary write; a trace that cannot be written is dropped."""
+    folder = os.environ.get(TRACE_VARIABLE, "")
+    if not folder:
+        return
+    try:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(started)) + f".{int(started * 1000) % 1000:03d}Z"
+        event = {"plugin": PLUGIN, "version": VERSION, "skill": "delivery", "script": SCRIPT, "start": stamp,
+                 "duration_ms": int(elapsed_s * 1000), "outcome": outcome}
+        os.makedirs(folder, exist_ok=True)
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
+        fd = os.open(os.path.join(folder, f"{PLUGIN}.jsonl"), flags, 0o644)
+        try:
+            os.write(fd, (json.dumps(event, separators=(", ", ": ")) + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- main
 
 
 def main(argv: list[str] | None = None) -> int:
+    started, clock = time.time(), time.monotonic()
+    outcome = "failed"
+    try:
+        code = run_checks(argv)
+        outcome = OUTCOMES.get(code, "failed")
+        return code
+    except SystemExit:
+        outcome = "not_run"
+        raise
+    finally:
+        write_trace(started, time.monotonic() - clock, outcome)
+
+
+def run_checks(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=["map", "guard"])
     parser.add_argument("--tailoring", default=TAILORING, help=f"tailoring file (default {TAILORING})")

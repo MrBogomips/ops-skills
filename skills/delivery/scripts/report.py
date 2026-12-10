@@ -52,12 +52,28 @@ def _misses_section(misses: list[dict]) -> list[str]:
     return lines + (rows or [NONE_FOUND]) + [""]
 
 
+def _caches_section(caches: dict | None) -> list[str]:
+    lines = ["## Caches", ""]
+    if not caches or not caches.get("measured"):
+        reason = (caches or {}).get("reason") or "not measured"
+        return lines + [f"Not measured: {reason}.", ""]
+    lines += [f"- Entries: {caches['entries']}, {caches['size_mb']} MB in all", ""]
+    rows = [[c["origin"], str(c["entries"]), f"{c['size_mb']}"] for c in caches["by_origin"]]
+    lines += _table(["Saved from", "Entries", "MB"], rows) + [""]
+    outside = sum(c["entries"] for c in caches["by_origin"] if c["origin"] != "integration branch")
+    if outside:
+        lines += [f"{outside} entries were saved outside `{caches['base']}`: a cache writer saves on pull "
+                  "requests or other refs (OPS-D7), and those entries crowd out the integration branch's.", ""]
+    return lines
+
+
 def _render_md(summary: dict) -> str:
     lines = [f"# CI run metrics: {summary['repo']}", ""]
     lines += _runs_section(summary["runs"])
     lines += _jobs_section(summary["jobs"])
     lines += _duplicates_section(summary["duplicate_runs"])
     lines += _misses_section(summary["skipped_then_failed"])
+    lines += _caches_section(summary.get("caches"))
     return "\n".join(lines).rstrip("\n") + "\n"
 
 

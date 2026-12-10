@@ -15,6 +15,9 @@ RUN_FIELDS = ("databaseId", "event", "headSha", "headBranch", "status", "conclus
               "createdAt", "startedAt", "updatedAt", "workflowName")
 JOB_FIELDS = ("name", "status", "conclusion", "startedAt", "completedAt", "url")
 PR_FIELDS = "number,headRefOid,mergeCommit"
+CACHE_FIELDS = ("ref", "size_in_bytes")
+CACHE_JQ = ".actions_caches[] | {ref, size_in_bytes}"
+CACHES_FILE = "caches.json"
 
 
 class GhError(Exception):
@@ -37,6 +40,10 @@ def _one_line(text: str) -> str:
 
 
 def _gh_json(args: list[str]) -> object:
+    return _parse_json(_gh_text(args), f"gh {' '.join(args[:2])}")
+
+
+def _gh_text(args: list[str]) -> str:
     try:
         proc = subprocess.run(["gh", *args], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=GH_TIMEOUT)
@@ -49,7 +56,7 @@ def _gh_json(args: list[str]) -> object:
     if proc.returncode != 0:
         detail = _one_line(proc.stderr) or f"exit status {proc.returncode}"
         raise GhError(f"gh {' '.join(args[:2])} failed: {detail}")
-    return _parse_json(proc.stdout, f"gh {' '.join(args[:2])}")
+    return proc.stdout
 
 
 def _parse_json(text: str, where: str) -> object:
@@ -94,6 +101,12 @@ def parse_prs(raw: object) -> list[dict]:
     return prs
 
 
+def parse_caches(raw: object) -> list[dict]:
+    if not isinstance(raw, list):
+        raise GhFormatError("cache list is not a JSON list")
+    return [_pick(item, CACHE_FIELDS, f"cache entry {index}") for index, item in enumerate(raw)]
+
+
 def fetch_runs(repo: str, workflow: str | None, branch: str | None, limit: int) -> list[dict]:
     args = ["run", "list", "--repo", repo, "--limit", str(limit), "--json", ",".join(RUN_FIELDS)]
     if workflow:
@@ -112,6 +125,13 @@ def fetch_merged_prs(repo: str, base: str, limit: int) -> list[dict]:
     args = ["pr", "list", "--repo", repo, "--state", "merged", "--base", base,
             "--limit", str(limit), "--json", PR_FIELDS]
     return parse_prs(_gh_json(args))
+
+
+def fetch_caches(repo: str) -> list[dict]:
+    """The repository's Actions cache entries: the ref that saved each one and its size."""
+    args = ["api", "--paginate", f"repos/{repo}/actions/caches?per_page=100", "--jq", CACHE_JQ]
+    text = _gh_text(args)
+    return parse_caches([_parse_json(line, "gh api caches") for line in text.splitlines() if line.strip()])
 
 
 def _read_json(path: Path) -> object:
@@ -135,6 +155,17 @@ def load_recorded(path: Path) -> tuple[list[dict], dict[int, list[dict]]]:
 
 def load_recorded_prs(path: Path) -> list[dict]:
     return parse_prs(_read_json(path / "prs.json"))
+
+
+def load_recorded_caches(path: Path) -> tuple[list[dict] | None, str]:
+    """Recorded cache entries, or None with the reason when the recording has none."""
+    if not (path / CACHES_FILE).is_file():
+        return None, f"no {CACHES_FILE} in the recording"
+    return parse_caches(_read_json(path / CACHES_FILE)), ""
+
+
+def save_recorded_caches(path: Path, caches: list[dict]) -> None:
+    _write_json(path / CACHES_FILE, caches)
 
 
 def _write_json(path: Path, data: object) -> None:

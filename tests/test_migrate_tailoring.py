@@ -93,6 +93,18 @@ class MigrateTest(unittest.TestCase):
         data, _ = self.migrated()
         self.assertEqual(data["platforms"], ["github-actions", "buildkite"])
 
+    def test_unknown_keys_are_kept(self) -> None:
+        self.write(OLD, "- Security policy: report\n- Runner pool: shared-large\n")
+        self.run_script()
+        data, _ = self.migrated()
+        self.assertEqual(data, {"security_policy": "report", "runner_pool": "shared-large"})
+
+    def test_wrapped_value_is_read_whole(self) -> None:
+        self.write(OLD, "- Cost context: private repository, hosted runners,\n  monthly minutes budget\n")
+        self.run_script()
+        data, _ = self.migrated()
+        self.assertEqual(data["cost_context"], "private repository, hosted runners, monthly minutes budget")
+
     def test_existing_target_is_not_overwritten(self) -> None:
         self.write(OLD, LEGACY)
         self.write(NEW, "---\nsecurity_policy: ignore\n---\n")
