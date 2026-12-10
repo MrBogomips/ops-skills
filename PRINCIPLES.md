@@ -1,5 +1,5 @@
-<!-- Generated from filierai-hub 0.2.0 (principles 0.3). Do not edit. -->
-Principles version: 0.3
+<!-- Generated from filierai-hub 0.3.0 (principles 0.5). Do not edit. -->
+Principles version: 0.5
 
 # Plugin principles
 
@@ -46,3 +46,12 @@ other tools and agents can use without asking for explanations.
 16. **The plugin steers the model; it does not teach it what it can already do.** Content enters the plugin only if
     it fixes a choice, makes the outputs repeatable and comparable, or fills a gap in the model that was observed and
     documented. What the model increasingly does well on its own, the plugin does not repeat.
+
+## Visibility and efficiency
+
+17. **The plugin shows how it works.** Where the harness names a place for traces, the plugin records there the runs
+    of its skills and scripts: its own version, the duration, the outcome and, where useful, the phases, in a public
+    format. The traces serve to measure over time the harness that uses the plugin, and to find where to improve it.
+    Without that place the plugin writes nothing.
+18. **Every verification is proportionate to the change it checks.** What is saved is computation and model work,
+    not quality: the full verification does not disappear, it moves to where the risk calls for it.

@@ -1,8 +1,8 @@
 # Which parts of the shared plugin interface contract each skill of this plugin meets. Read by tools that
 # consume the plugin's outputs; the plugin itself never reads it and works without it.
-contract: "0.3"
-principles: "0.3"
-taxonomy: "0.5"
+contract: "0.4"
+principles: "0.5"
+taxonomy: "0.6"
 skills:
   delivery:
     capabilities: [C1, C2, C4, C5, C7]

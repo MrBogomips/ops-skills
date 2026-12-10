@@ -47,7 +47,7 @@ claude plugin eval . --scaffold --allow-tools Bash Write Edit --no-publish --tru
 Conformance:
 
 ```sh
-pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.2.0 filierai-hub check plugin --root .
+pipx run --spec git+https://github.com/MrBogomips/filierai-hub@v0.3.0 filierai-hub check plugin --root .
 ```
 
 Exit code 0 passes, 1 fails, 2 is a usage error.
