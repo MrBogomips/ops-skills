@@ -13,6 +13,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: MrBogomips/filierai-hub@v0.2.0
+      - uses: MrBogomips/filierai-hub@v0.3.0
         with:
           mode: plugin
+
+  traces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HARNESS_TRACE_DIR: ${{ github.workspace }}/.traces
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyyaml
+      - name: Run the bundled scripts with the trace folder set
+        run: |
+          python skills/delivery/scripts/ci_metrics.py --repo o/r --input tests/fixtures/cicd/clean > /dev/null
+          tmp=$(mktemp -d)
+          (cd "$tmp" && python "$GITHUB_WORKSPACE/skills/delivery/scripts/migrate_tailoring.py") || true
+          (cd "$tmp" && python "$GITHUB_WORKSPACE/skills/delivery/scripts/delivery_gates.py" map) || true
+          test "$(wc -l < .traces/ops-skills.jsonl)" -eq 3
+      - uses: MrBogomips/filierai-hub@v0.3.0
+        with:
+          mode: traces
+          traces-path: .traces

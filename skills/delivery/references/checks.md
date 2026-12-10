@@ -2,7 +2,7 @@
 checks:
   - id: delivery-map
     run: "python3 .github/scripts/delivery_gates.py map"
-    rules: [OPS-D1, OPS-D2]
+    rules: [OPS-D1, OPS-D2, OPS-D6, OPS-D13]
   - id: gate-guard
     run: "python3 .github/scripts/delivery_gates.py guard"
     rules: [OPS-D1]
@@ -17,6 +17,11 @@ Both checks are subcommands of one script, `scripts/delivery_gates.py`, that the
 The script needs Python 3.9 or later and PyYAML; add `pip install pyyaml` before it when the runner's Python lacks
 it.
 
+Both checks are cheap: they read the tailoring file and the workflows, never build or test, and run on every change.
+
+When the environment variable `HARNESS_TRACE_DIR` names a folder, each run appends one event to `ops-skills.jsonl`
+there, with the check's outcome and duration only; without the variable nothing is written.
+
 Exit status: `0` passed, `1` failed, `2` not run (no tailoring file, no workflows, PyYAML missing, a base that
 cannot be resolved). The reason is printed on the last line. A check that did not run is reported as not run, never
 as passed.
@@ -25,9 +30,12 @@ as passed.
 
 Compares the declared map with the workflows:
 
-- every `gates[].stage` and every `paths[].stages[]` is the identifier of a job in a workflow;
+- every `gates[].stage`, every `paths[].stages[]` and every `branches[].deferred[]` is the identifier of a job in a
+  workflow;
 - the job of a blocking gate has no `continue-on-error: true`;
-- a pipeline with jobs declares at least one gate.
+- a pipeline with jobs declares at least one gate;
+- every declared branch has a known `role` and `verification`, a `pre-production` or `production` branch is verified
+  `full` (OPS-D13), and only a `light` branch defers jobs (OPS-D6).
 
 ## `gate-guard`
 

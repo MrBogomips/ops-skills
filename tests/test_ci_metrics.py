@@ -295,8 +295,72 @@ class CliTest(unittest.TestCase):
             pr_call = [c for c in calls if c[:2] == ["pr", "list"]][0]
             self.assertEqual(pr_call[pr_call.index("--base") + 1], "trunk")
             self.assertEqual(len([c for c in calls if c[:2] == ["run", "view"]]), 4)
-            _, replayed, _ = run_main("--repo", "o/r", "--input", str(rec))
+            self.assertIn("2 entries were saved outside `trunk`", out)
+            _, replayed, _ = run_main("--repo", "o/r", "--input", str(rec), "--base", "trunk")
             self.assertEqual(replayed, out)
+
+    @POSIX_ONLY
+    def test_cache_fetch_failure_leaves_caches_unmeasured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            install_fake_gh(bin_dir, FIXTURES / "clean")
+            (bin_dir / "gh").write_text((bin_dir / "gh").read_text(encoding="utf-8").replace(
+                'elif args[:1] == ["api"]', 'elif False'), encoding="utf-8")
+            code, out, _ = run_main("--repo", "o/r", path=path_with(bin_dir))
+        self.assertEqual(code, 0)
+        self.assertIn("## Caches", out)
+        self.assertIn("Not measured: gh api --paginate failed", out)
+
+    def test_old_recording_without_caches_still_replays(self):
+        code, out, _ = run_main("--repo", "o/r", "--input", str(FIXTURES / "clean"))
+        self.assertEqual(code, 0)
+        self.assertIn("Not measured: no caches.json in the recording.", out)
+
+
+    def test_malformed_recorded_caches_leave_caches_unmeasured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp)
+            for f in (FIXTURES / "clean").iterdir():
+                (rec / f.name).write_bytes(f.read_bytes())
+            (rec / "caches.json").write_text('[{"ref": "refs/heads/main", "size_in_bytes": null}]', encoding="utf-8")
+            code, out, _ = run_main("--repo", "o/r", "--input", str(rec))
+        self.assertEqual(code, 0)
+        self.assertIn("Not measured: cache entry 0", out)
+
+    @POSIX_ONLY
+    def test_failed_cache_fetch_drops_a_stale_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, rec = Path(tmp) / "bin", Path(tmp) / "rec"
+            bin_dir.mkdir()
+            rec.mkdir()
+            (rec / "caches.json").write_text("[]", encoding="utf-8")
+            install_fake_gh(bin_dir, FIXTURES / "clean")
+            (bin_dir / "gh").write_text((bin_dir / "gh").read_text(encoding="utf-8").replace(
+                'elif args[:1] == ["api"]', 'elif False'), encoding="utf-8")
+            code, _, _ = run_main("--repo", "o/r", "--record", str(rec), path=path_with(bin_dir))
+            self.assertEqual(code, 0)
+            self.assertFalse((rec / "caches.json").exists())
+
+
+class CacheUsageTest(unittest.TestCase):
+    def test_groups_entries_by_the_ref_that_saved_them(self):
+        entries = [{"ref": "refs/heads/main", "size_in_bytes": 2 * 1048576},
+                   {"ref": "refs/pull/3/merge", "size_in_bytes": 1048576},
+                   {"ref": "refs/pull/4/merge", "size_in_bytes": 1048576},
+                   {"ref": "refs/tags/v1", "size_in_bytes": 0}]
+        usage = metrics.cache_usage((entries, ""), "main")
+        self.assertEqual((usage["entries"], usage["size_mb"]), (4, 4.0))
+        self.assertEqual({o["origin"]: o["entries"] for o in usage["by_origin"]},
+                         {"integration branch": 1, "pull requests": 2, "other refs": 1})
+
+    def test_unmeasured_keeps_the_reason(self):
+        self.assertEqual(metrics.cache_usage((None, "no access"), "main"),
+                         {"measured": False, "reason": "no access"})
+
+    def test_cache_entry_without_size_is_a_format_error(self):
+        with self.assertRaises(gh_source.GhFormatError):
+            gh_source.parse_caches([{"ref": "refs/heads/main"}])
 
 
 if __name__ == "__main__":

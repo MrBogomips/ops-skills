@@ -7,9 +7,14 @@ description: Designs, optimizes, surveys and reviews CI/CD pipelines (GitHub Act
 
 You already know the common techniques: one run per change, cancelling superseded pull request runs, an aggregate
 required check, timeouts, versions from one source, dependency caches. Apply them as usual. This skill adds what goes
-wrong without it: measuring before and after, change scoping that fails open, caches written only from the
-integration branch, a secret scan limited to the pull request, the security policy the project chose, blocking gates
-declared in a file and guarded by a check, and when to look at the pipeline again.
+wrong without it: measuring before and after, change scoping that fails open, documentation changes that run no
+tests, a depth of verification per branch role, a nightly run over the day's changes only, caches written only from
+the integration branch, a secret scan limited to the pull request, the security policy the project chose, blocking
+gates declared in a file and guarded by a check, and when to look at the pipeline again.
+
+Every verification is sized to the change it checks, and the full verification moves, it never disappears: each
+design says where every job runs on the full change (the merge queue, the integration branch, the scheduled run, the
+promotion).
 
 Rules have identifiers and fixed severities in [references/rules.md](references/rules.md): cite them in proposals
 and findings (`OPS-D7`), and never change a severity.
@@ -24,7 +29,7 @@ its mechanisms in its official documentation.
 
 Modes:
 
-- **Design or optimize**: sections 1 to 9.
+- **Design or optimize**: sections 1 to 10.
 - **Survey** an existing pipeline, describing without judging: read the tailoring as in section 1, without creating
   it, then write the report in [references/survey.md](references/survey.md). No findings, no severities. A proposed
   tailoring file is a diff, written only after the person agrees.
@@ -43,11 +48,16 @@ keys, sources and meaning: [references/configuration.md](references/configuratio
 - **Migration**: if `.ops-skills/delivery.md` is missing and `.eng-skills/cicd-pipelines.md` exists, run
   `python3 "${CLAUDE_SKILL_DIR}/scripts/migrate_tailoring.py"` instead of starting from the template, then fill
   the keys the old file did not have. Tell the user the old file can go once the migration is committed.
+- **Earlier form**: if the file holds its keys anywhere but in the YAML front matter (bullets, a fenced block in the
+  body), rewrite it with the keys in the front matter, keeping every value and every key you do not know, and tell
+  the user what moved.
 
 - **Security policy** (`enforce` | `report` | `ignore`): if none is recorded, it is part of that question, with
   the offer to record the answer. With no answer, use `report` and say so, without writing it to the file.
 - **Visibility**: ask `gh repo view --json visibility` first; fall back to the key; otherwise say it is unknown.
 - **Integration branch**: the branch pull requests target, from the repository (default branch, branch rules).
+- **Branches**: when the project promotes through branches (development, acceptance, pre-production, production),
+  record each with its role and depth of verification in `branches`. For acceptance the team decides; advise.
 
 ## 2. Measure first
 
@@ -59,7 +69,7 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/ci_metrics.py" --repo OWNER/NAME --base <in
 ```
 
 - Keep the Markdown report: put it in the proposal and in the pull request description or commit message of the
-  change. It is the "before" that section 8 compares against; the recording lives only in this session, and the old
+  change. It is the "before" that section 9 compares against; the recording lives only in this session, and the old
   runs cannot be fetched again once newer ones push them past `--limit`.
 - Leave `--branch` out: it filters out the pull request branches, and with them the "Skipped in PR, failed after
   merge" finding. Add `--workflow` only to narrow a repository with many unrelated workflows.
@@ -69,17 +79,23 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/ci_metrics.py" --repo OWNER/NAME --base <in
   is runner capacity, not YAML; duplicate runs mean a push and a pull request trigger fire for the same commit.
 - Each "Skipped in PR, failed after merge" hit is a candidate to triage, not a confirmed scope miss: jobs skipped on
   pull requests by a branch condition (deploy only from the integration branch) show up too. A job that was skipped
-  by change scoping and then failed is a scope miss: fix the map and add a detector test case for the path.
+  by change scoping and then failed is a scope miss (EFF-5): record it in the proposal, fix the map and add a
+  detector test case for the path.
+- Caches: entries saved from pull requests or other refs mean a writer saves outside the integration branch
+  (OPS-D7); a total near the repository's cache limit means entries evict each other.
 
 ## 3. Propose the design before the YAML
 
 Before writing any workflow, give a design proposal:
 
-- **Scope → jobs map**: which changes run which jobs, or "every change runs everything" when no scoping is needed.
+- **Scope → jobs map**: which changes run which jobs, the documentation split included, or "every other change runs
+  everything" when no further scoping is needed.
+- **Full verification**: per branch, how deep each change is verified, and where every job runs on the full change
+  (merge queue, integration branch, scheduled run, promotion).
 - **Trade-offs**: each one, with what it costs (time, minutes, coverage, maintenance).
 - **Expected gain**: per job from the measured p50 and billable minutes, or marked as an estimate.
-- **Gates**: the blocking checks the pipeline will have, as they go into the tailoring's `gates` (section 7).
-- **Security findings** per section 6, with rule and severity, and the public-repository flag.
+- **Gates**: the blocking checks the pipeline will have, as they go into the tailoring's `gates` (section 8).
+- **Security findings** per section 7, with rule and severity, and the public-repository flag.
 
 Wait for approval, then write the YAML. Edit directly only for a fix confined to one file. When the user cannot be
 asked (a non-interactive run, or no way to put a question to the user in this session), put the proposal in the
@@ -92,21 +108,35 @@ write a cache, not only the explicit cache steps: the built-in caches of setup a
 Docker `cache-to`, third-party actions with their own cache. Mechanisms and trade-offs:
 [references/cache.md](references/cache.md).
 
-## 5. Change scoping, only when the repository needs it (OPS-D3 to OPS-D6)
+## 5. Change scoping, sized to the repository (OPS-D3 to OPS-D6, OPS-D14)
 
-Scope jobs to the changed paths only when both hold:
+Every pipeline, a single service included, splits off changes to documentation alone: they run the documentation's
+own jobs and never the software's tests or builds (OPS-D14). Beyond that, scope jobs to the changed paths only when
+both hold:
 
 - the repository has several areas that build and test independently (services, packages, apps);
 - pull request time or minutes go mostly to jobs unrelated to a typical change (from the metrics, or from the job
   list when there are none).
 
-A single service, or a repository where every job is short, gets no change detector and no path map: say so in the
-proposal and stop at the techniques above. Otherwise follow [references/change-scope.md](references/change-scope.md):
+A single service, or a repository where every job is short, gets no area map: its detector only tells a docs-only
+change from any other, and every other change runs everything. Say so in the proposal. Otherwise follow [references/change-scope.md](references/change-scope.md):
 it covers the build tool's affected graph, the inventory of what each job reads, failing open on unknown paths, and
 the full run after merge. The path map goes into the tailoring's `paths`, and the detector's tests take their cases
 from it.
 
-## 6. Secret scan and security audit (OPS-D8 to OPS-D12)
+## 6. Depth per branch and the scheduled run (OPS-D6, OPS-D13, OPS-D15)
+
+- **Promotions**: a change to a pre-production or production branch runs every job and blocks (OPS-D13), whatever
+  the tailoring says about other branches.
+- **Development branch**: when quick same-day integrations matter, it may be `light`: slow suites (end-to-end, load,
+  long back-tests) are `deferred` and run in the scheduled run and before the promotion. Name each deferred job and
+  where it runs; never defer a job without a scheduled run or a promotion that runs it.
+- **Scheduled run**: a nightly verifies what changed since its last successful run, falls back to everything when
+  there is none, and runs nothing when nothing changed (OPS-D15). Full-history scans stay whole.
+- Mechanisms: [references/change-scope.md](references/change-scope.md) and
+  [references/github-actions.md](references/github-actions.md).
+
+## 7. Secret scan and security audit (OPS-D8 to OPS-D12)
 
 - **Secret scan**: on pull requests, scan only the commits of the pull request, not the whole history.
 - **Audit**: run the checks in [references/security-audit.md](references/security-audit.md) and act on each finding
@@ -117,7 +147,7 @@ from it.
 - **Public repository**: whatever the policy, flag it to the human in the proposal, with the findings that matter
   more because of it (fork pull requests, `pull_request_target`).
 
-## 7. Declare the gates and wire the checks (OPS-D1, OPS-D2)
+## 8. Declare the gates and wire the checks (OPS-D1, OPS-D2)
 
 - Write every blocking check into the tailoring's `gates`: the required checks, the aggregate job and each job it
   needs whose failure stops the merge. Non-blocking checks the project relies on go in with `blocking: false`.
@@ -129,7 +159,7 @@ from it.
   When your own design loosens a gate, split it out and say so.
 - A single-job pipeline still declares its one gate: the guard is what keeps the next change from switching it off.
 
-## 8. Measure after, with the same method
+## 9. Measure after, with the same method
 
 Once the new pipeline has as many runs as the first measure covered, run the script again with the same
 options (`--base`, `--workflow`, `--limit`) into `<session scratchpad>/ci-after`, and report before and after side by
@@ -138,7 +168,11 @@ with `--input <session scratchpad>/ci-before` only when that recording still exi
 so and give the exact command for later. Never compare a measured "before" with an estimated "after" without saying
 which is which.
 
-## 9. When to look again
+Every optimization is an experiment (EFF-6): if the "after" is worse on feedback time or minutes than the "before",
+with nothing gained in coverage, propose reverting it. The bundled scripts record their runs as execution traces when
+the environment variable `HARNESS_TRACE_DIR` is set; you need do nothing for that.
+
+## 10. When to look again
 
 End the reply with the commit the review was based on (`git rev-parse HEAD`) and the conditions that call for a new
 review, each checkable from that commit:
@@ -159,7 +193,10 @@ review, each checkable from that commit:
 | Dropping a setup action's `cache:` line and calling the cache disabled | Check the action's default: some cache unless told not to |
 | `--branch main` on the metrics script | No `--branch`, or the pull request runs disappear from the scope-miss finding |
 | Treating every scope-miss hit as a bug | Triage: branch-gated jobs are skipped on pull requests by design |
-| A change detector on a single-service repository | No detector; the section 5 test says when one pays |
+| An area map on a single-service repository | Only the docs-only split; the section 5 test says when a map pays |
+| A docs-only change that runs the test suite | The documentation split, in every pipeline (OPS-D14) |
+| A nightly that re-runs the whole repository | The changes since its last successful run (OPS-D15) |
+| A lighter verification on a release or production branch | Every job, blocking, before a promotion (OPS-D13) |
 | Turning a gate off in the change it blocks | A pull request of its own; the guard fails a mixed one |
 | Findings with a severity of your own | The rule's severity from the catalog, cited by identifier |
 | YAML first, rationale after | Proposal first; in a non-interactive run, proposal then YAML with assumptions |

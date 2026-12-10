@@ -1,0 +1,14 @@
+[
+  {
+    "ref": "refs/heads/trunk",
+    "size_in_bytes": 3145728
+  },
+  {
+    "ref": "refs/pull/12/merge",
+    "size_in_bytes": 1048576
+  },
+  {
+    "ref": "refs/heads/feature/x",
+    "size_in_bytes": 524288
+  }
+]

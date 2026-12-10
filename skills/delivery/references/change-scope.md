@@ -1,8 +1,8 @@
 # Change scope
 
-Read this only after SKILL.md section 5 has decided that the repository needs change scoping. A path map that is too
-narrow produces a green check that is indistinguishable from a real one, so every rule below errs towards running
-more.
+Read this after SKILL.md section 5 has decided how much change scoping the repository needs: a full path map, or
+only the documentation split of a single service. A path map that is too narrow produces a green check that is
+indistinguishable from a real one, so every rule below errs towards running more.
 
 ## Choose the route
 
@@ -14,7 +14,7 @@ more.
 2. **A `changes` job with a tested detector script**, otherwise. It diffs the pull request, classifies each path and
    exposes one output per job (or a JSON list) to the jobs that depend on it.
 
-The rules in "Fail open" and "Safety net" hold for both routes.
+The rules in "Fail open", "Safety net" and "Scheduled run" hold for both routes.
 
 ### Affected graph: the files outside every project
 
@@ -64,7 +64,9 @@ Run everything when:
 
 - a path matches no rule;
 - the diff is empty, or the diff command fails, or the base commit cannot be fetched;
-- the event is not a pull request: a push to the integration branch and a merge queue entry run everything.
+- the event has no recorded base to diff against: a push to the integration branch, a merge queue entry and a
+  promotion run everything (less the jobs a `light` branch defers, on its own pushes);
+- the scheduled run cannot read its last successful run ("Scheduled run" below).
 
 ### Jobs under a minute run always
 
@@ -89,13 +91,56 @@ The aggregate required check accepts `skipped` only for the path-selected jobs, 
 itself succeeded: a failed detector skips its dependants, and a check that accepts those skips turns a broken
 detector into a green pull request.
 
+## Documentation only (OPS-D14)
+
+Every pipeline separates changes to documentation alone, a single service included: they run the documentation's own
+jobs (the site build when the files are among its sources, a link or front matter check) and never the software's
+tests or builds. In a single service the map has one entry; the detector is a few lines:
+
+```python
+DOCS = ("docs/", "README.md", "CHANGELOG.md")
+
+
+def docs_only(paths: list[str]) -> bool:
+    return bool(paths) and all(p.startswith(DOCS) for p in paths)  # empty diff: not docs-only, run everything
+```
+
+- List the documentation paths explicitly; never `*.md` wholesale. A Markdown file a job reads (embedded help text,
+  templates, test fixtures, a contract's front matter) belongs to that job's area.
+- The required check still reports on a docs-only change: the jobs are skipped by a condition and the aggregate job
+  accepts the skip (OPS-D4), never through a workflow-level `paths-ignore` (OPS-D5).
+- Test cases: a docs-only change expecting the documentation jobs only, a docs change mixed with a source file
+  expecting everything, an empty diff expecting everything.
+
 ## Safety net
 
-Run everything in the merge queue before each merge, or on the integration branch after it (the detector selects
-everything for both events). A failure there that passed on the pull request is a scope miss. After the merge, the
-metrics script lists it under "Skipped in PR, failed after merge". In the merge queue it does not: the entry never
-merges, so no run exists on a merge commit, and the miss shows only as the failed queue entry. Fix the map and add
-the test case for the path.
+What a reduced verification left out runs later on the full change, where the tailoring's `safety_net` and
+`branches` say (OPS-D6):
+
+- `merge-queue`: every job in the queue before each merge;
+- `integration-branch`: every job on the integration branch after the merge;
+- `scheduled-run`: the jobs selected for the changes since the last successful scheduled run, on a `light`
+  development branch whose deferred suites can wait for the night.
+
+Before a promotion to a pre-production or production branch every job runs, whatever the safety net, and blocks
+(OPS-D13). A failure there or in the safety net that passed on the pull request is a scope miss (EFF-5): record it,
+fix the map and add the detector test case for the path. After the merge, the metrics script lists it under "Skipped
+in PR, failed after merge". In the merge queue and in the scheduled run it does not: the miss shows only as the failed
+queue entry or the failed scheduled run.
+
+## Scheduled run (OPS-D15)
+
+A scheduled verification run, typically nightly, verifies what changed since its last successful run, not the whole
+repository:
+
+- the base is the head commit of the workflow's last successful scheduled run;
+- no earlier successful run, or a base that cannot be read or fetched: run everything;
+- the base equals the current head: nothing changed, the run verifies nothing and says so;
+- otherwise the detector, or the affected graph, selects the jobs for the diff from the base, with the same fail-open
+  rules as a pull request, deferred jobs included.
+
+A failed scheduled run does not move the base: the next run verifies the changes of both nights. Mechanism:
+[github-actions.md](github-actions.md).
 
 ## Example: a weather telemetry platform
 
@@ -190,4 +235,5 @@ Test cases derived from the inventory:
 | `forecast/NOTES.md` moved to `docs/forecast-notes.md` (both sides listed) | `forecast-test` |
 | `.github/workflows/ci.yml` | all |
 | `requirements.lock` | all |
+| `docs/stations.md`, `forecast/models/wind.py` | `forecast-test` |
 | `dashboard/package-lock.json` (nested lockfile) | all |

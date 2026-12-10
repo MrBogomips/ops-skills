@@ -1,4 +1,4 @@
-"""Measure a repository's CI runs: job durations, queue time, duplicate runs, scope misses.
+"""Measure a repository's CI runs: job durations, queue time, duplicate runs, scope misses, caches.
 
 Run it before and after an optimization and compare. Fetches with the gh CLI, or replays
 a folder written by ``--record``. Exit 0 with a report; exit 1 with one line on stderr when
@@ -14,9 +14,11 @@ from pathlib import Path
 
 import gh_source
 import metrics
+import trace_event
 from report import render
 
 DEFAULT_LIMIT = 50
+SCRIPT = "skills/delivery/scripts/ci_metrics.py"
 
 
 class OneLineParser(argparse.ArgumentParser):
@@ -72,16 +74,49 @@ def _replay(args: argparse.Namespace) -> tuple[list[dict], dict[int, list[dict]]
     return runs, jobs_by_run, gh_source.load_recorded_prs(args.input)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _caches(args: argparse.Namespace) -> tuple[list[dict] | None, str]:
+    """Cache entries and an empty reason, or None and why they were not measured.
+
+    Caches are secondary to the runs: a live fetch that fails leaves them unmeasured, with the
+    reason, and the report goes on.
+    """
+    try:
+        if args.input:
+            return gh_source.load_recorded_caches(args.input)
+        caches = gh_source.fetch_caches(args.repo)
+    except gh_source.GhError as exc:
+        if args.record:
+            gh_source.drop_recorded_caches(args.record)  # never replay caches from an earlier recording
+        return None, str(exc)
+    if args.record:
+        gh_source.save_recorded_caches(args.record, caches)
+    return caches, ""
+
+
+def _outcome(exc: Exception) -> str:
+    """Data that cannot be read is a failed run; gh missing, failing or finding nothing is not a run."""
+    return "failed" if isinstance(exc, (gh_source.GhFormatError, metrics.TimeFormatError)) else "not_run"
+
+
+def _main(argv: list[str] | None, trace: trace_event.Trace) -> int:
     args = build_parser().parse_args(argv)
     try:
-        runs, jobs_by_run, prs = _replay(args) if args.input else _fetch(args)
-        summary = metrics.summarize(args.repo, runs, jobs_by_run, prs)
+        with trace.phase("replay" if args.input else "fetch"):
+            runs, jobs_by_run, prs = _replay(args) if args.input else _fetch(args)
+            caches = _caches(args)
+        with trace.phase("summarize"):
+            summary = metrics.summarize(args.repo, runs, jobs_by_run, prs)
+            summary["caches"] = metrics.cache_usage(caches, args.base)
     except (gh_source.GhError, metrics.TimeFormatError) as exc:
+        trace.outcome = _outcome(exc)
         sys.stderr.write(f"ci_metrics: {exc}\n")
         return 1
     sys.stdout.write(render(summary, args.format))
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return trace_event.run(SCRIPT, lambda trace: _main(argv, trace), lambda code: "ok" if code == 0 else "failed")
 
 
 if __name__ == "__main__":

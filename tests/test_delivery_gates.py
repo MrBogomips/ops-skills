@@ -139,6 +139,56 @@ class MapTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
 
 
+class BranchesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.repo = Repo()
+
+    def tearDown(self) -> None:
+        self.repo.close()
+
+    def with_branches(self, *entries: str) -> subprocess.CompletedProcess:
+        block = "branches:\n" + "".join(f"  - {e}\n" for e in entries)
+        self.repo.write(".ops-skills/delivery.md", TAILORING.replace("paths:\n", block + "paths:\n"))
+        return self.repo.run("map")
+
+    def test_valid_branches_pass(self) -> None:
+        result = self.with_branches("{name: develop, role: development, verification: light, deferred: [sbom]}",
+                                    "{name: main, role: production, verification: full}")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_production_lighter_than_full_fails(self) -> None:
+        result = self.with_branches("{name: main, role: production, verification: scoped}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("OPS-D13", result.stdout)
+
+    def test_pre_production_lighter_than_full_fails(self) -> None:
+        result = self.with_branches("{name: rc, role: pre-production, verification: light}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("OPS-D13", result.stdout)
+
+    def test_unknown_role_and_depth_fail(self) -> None:
+        result = self.with_branches("{name: qa, role: staging, verification: deep}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("role must be one of", result.stdout)
+        self.assertIn("verification must be one of", result.stdout)
+
+    def test_deferred_job_must_exist(self) -> None:
+        result = self.with_branches("{name: develop, role: development, verification: light, deferred: [e2e]}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("deferred job e2e", result.stdout)
+
+    def test_branches_must_be_a_list(self) -> None:
+        self.repo.write(".ops-skills/delivery.md", TAILORING.replace("paths:\n", "branches: main\npaths:\n"))
+        result = self.repo.run("map")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("branches must be a list", result.stdout)
+
+    def test_deferred_needs_light(self) -> None:
+        result = self.with_branches("{name: develop, role: development, verification: scoped, deferred: [sbom]}")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("need verification light", result.stdout)
+
+
 class GuardTest(unittest.TestCase):
     def setUp(self) -> None:
         self.repo = Repo()

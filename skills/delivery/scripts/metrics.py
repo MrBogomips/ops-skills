@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
 SECONDS_PER_MINUTE = 60
+BYTES_PER_MB = 1024 * 1024
 JOB_SUFFIX = re.compile(r"/job/\d+$")
 FAILED = {"failure", "timed_out", "startup_failure"}
 
@@ -175,6 +176,37 @@ def _runs_summary(runs: list[dict], jobs_by_run: dict[int, list[dict]]) -> dict:
     queue_p50, queue_p95 = _spread(queues)
     return {"count": len(runs), "p50_s": wall_p50, "p95_s": wall_p95,
             "queue_p50_s": queue_p50, "queue_p95_s": queue_p95}
+
+
+def _origin(ref: str, base: str) -> str:
+    if ref == f"refs/heads/{base}":
+        return "integration branch"
+    if ref.startswith("refs/pull/"):
+        return "pull requests"
+    return "other refs"
+
+
+def cache_usage(caches: tuple[list[dict] | None, str], base: str) -> dict:
+    """Cache entries and size by the ref that saved them: integration branch, pull requests, other refs.
+
+    Entries saved outside the integration branch are what OPS-D7 forbids.
+    """
+    entries, reason = caches
+    if entries is None:
+        return {"measured": False, "reason": reason}
+    totals: dict[str, list[int]] = {o: [0, 0] for o in ("integration branch", "pull requests", "other refs")}
+    for entry in entries:
+        bucket = totals[_origin(str(entry["ref"]), base)]
+        bucket[0] += 1
+        bucket[1] += int(entry["size_in_bytes"])
+    return {
+        "measured": True,
+        "base": base,
+        "entries": len(entries),
+        "size_mb": round(sum(b[1] for b in totals.values()) / BYTES_PER_MB, 1),
+        "by_origin": [{"origin": o, "entries": n, "size_mb": round(size / BYTES_PER_MB, 1)}
+                      for o, (n, size) in totals.items()],
+    }
 
 
 def summarize(repo: str, runs: list[dict], jobs_by_run: dict[int, list[dict]],

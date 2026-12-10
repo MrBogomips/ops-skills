@@ -25,7 +25,9 @@ concurrency:
 |---|---|---|
 | `pull_request` | `github.event.pull_request.base.sha` | `github.event.pull_request.head.sha` |
 | `merge_group` | run everything: the queue is the full run before the merge | |
-| `push` | run everything (`github.event.before` is all zeros for a new branch) | |
+| `push` | run everything (`github.event.before` is all zeros for a new branch), less the jobs a `light` branch defers | |
+| `schedule` | head of the workflow's last successful scheduled run (see "Incremental scheduled run") | `github.sha` |
+| `pull_request` to a `pre-production` or `production` branch | run everything: a promotion is verified in full | |
 
 The checkout must contain both commits: `fetch-depth: 0`, or a shallow checkout plus `git fetch` of the base SHA.
 A detector that cannot resolve the base runs everything.
@@ -57,12 +59,71 @@ forecast-test:
 ```
 
 The padded `format` keeps one job name from matching inside another. On `push` and `merge_group`, `BASE` and
-`HEAD` are empty and the detector runs everything.
+`HEAD` are empty and the detector runs everything. A single service uses the same job for the documentation split
+(OPS-D14): the detector answers the documentation jobs (or `none`) for a docs-only change and every job otherwise.
 
 Assign the detector's output to a variable before writing it: `echo "jobs=$(...)"` exits 0 even when the command
 inside fails, and a crashed detector would then select nothing. The assignment fails the step under the default
 `bash -e` shell, `test -n` catches an empty answer, and the detector prints `none` when a change selects no job, so
 "nothing to run" and "crashed" never look alike. A failed `changes` job fails the aggregate check below.
+
+## Jobs deferred on a `light` branch
+
+A job a `light` branch defers (OPS-D6) is skipped on that branch's pull requests and pushes, and runs everywhere
+else: the schedule, the promotions, the other branches. With `develop` as the `light` branch:
+
+```yaml
+e2e:
+  needs: changes
+  if: >-
+    github.event_name == 'schedule' ||
+    (github.event_name == 'pull_request' && github.base_ref != 'develop') ||
+    (github.event_name == 'push' && github.ref_name != 'develop')
+```
+
+Accept its skip in the aggregate check only on events for the `light` branch: a skipped `e2e` on a promotion fails
+the check (OPS-D13). With a merge queue on the `light` branch, read the queue's base branch from the `merge_group`
+payload, as the platform's documentation gives it.
+
+## Incremental scheduled run
+
+The scheduled run diffs against the head of its own last successful scheduled run (OPS-D15):
+
+```yaml
+on:
+  schedule:
+    - cron: "0 2 * * *"
+permissions:
+  contents: read
+  actions: read          # to list the workflow's earlier runs
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.detect.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@<ref>
+        with: { fetch-depth: 0 }
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          base=$(gh run list --workflow "$WORKFLOW" --event schedule --status success --limit 1 \
+                   --json headSha --jq '.[0].headSha // ""') || base=""
+          if [ "$base" = "$GITHUB_SHA" ]; then
+            echo "jobs=none" >> "$GITHUB_OUTPUT"; echo "::notice::no change since the last successful run"; exit 0
+          fi
+          git cat-file -e "$base^{commit}" 2>/dev/null || base=""   # unreachable base: run everything
+          jobs=$(python3 .github/scripts/changes.py "$base" "$GITHUB_SHA")
+          test -n "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+```
+
+An empty `base` gives the detector one ref, and it runs everything. A failed run is not `success`, so the next run
+diffs from the last good one. The schedule runs on the default branch only; for a `light` branch that is not the
+default, trigger the run with `workflow_dispatch` on that branch from a scheduled job, and filter the run list by
+branch.
 
 ## Aggregate required check
 
@@ -137,6 +198,6 @@ on:
 ```
 
 The detector selects everything on `merge_group`, so the queue is the full run that catches scope misses before the
-merge; without a merge queue, the full run on `push` to the integration branch catches them after it. Keep the
+merge (EFF-5); without a merge queue, the full run on `push` to the integration branch catches them after it. Keep the
 `push` trigger on the integration branch beside `merge_group`: queue runs restore caches but never save them, since
 they do not run on the integration branch.

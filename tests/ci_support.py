@@ -47,6 +47,11 @@ FAKE_GH = textwrap.dedent('''\
         name = "jobs-%s.json" % args[2]
     elif args[:2] == ["pr", "list"]:
         name = "prs.json"
+    elif args[:1] == ["api"] and "actions/caches" in args[2]:
+        caches = fixture / "caches.json"
+        entries = json.loads(caches.read_text(encoding="utf-8")) if caches.is_file() else []
+        sys.stdout.write("".join(json.dumps(e) + "\\n" for e in entries))
+        sys.exit(0)
     else:
         sys.exit("unexpected call")
     sys.stdout.write((fixture / name).read_text(encoding="utf-8"))

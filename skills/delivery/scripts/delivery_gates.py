@@ -3,28 +3,42 @@
 
 Subcommands, run from the project root:
 
-  map     every job named in `gates` and `paths` exists in the workflows, the job of a blocking gate does
-          not continue on error, and a pipeline with jobs declares at least one gate (OPS-D1, OPS-D2);
+  map     every job named in `gates`, `paths` and `branches` exists in the workflows, the job of a blocking
+          gate does not continue on error, a pipeline with jobs declares at least one gate, and the declared
+          branches keep a full verification on pre-production and production (OPS-D1, OPS-D2, OPS-D6, OPS-D13);
   guard   a change that removes or loosens a blocking gate carries nothing but the tailoring file and the
           workflows (OPS-D1).
 
 Exit status: 0 passed, 1 failed, 2 not run. The last line states the outcome.
 Requires Python 3.9+ and PyYAML.
+
+When the environment variable HARNESS_TRACE_DIR names a folder, each run appends one event to
+`<plugin>.jsonl` there: names, times and the outcome only. The file is copied alone into projects, so
+the writer is inline and the plugin's name and version are constants.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 TAILORING = ".ops-skills/delivery.md"
 WORKFLOWS = ".github/workflows"
 PASS, FAIL, NOT_RUN = 0, 1, 2
+PLUGIN, VERSION = "ops-skills", "0.2.0"  # the plugin's manifest; a unit test keeps them equal
+SCRIPT = "skills/delivery/scripts/delivery_gates.py"
+TRACE_VARIABLE = "HARNESS_TRACE_DIR"
+OUTCOMES = {PASS: "ok", FAIL: "failed", NOT_RUN: "not_run"}
+ROLES = ("development", "acceptance", "pre-production", "production")
+VERIFICATIONS = ("full", "scoped", "light")
+PROMOTION_ROLES = ("pre-production", "production")
 
 try:
     import yaml
@@ -98,6 +112,34 @@ def path_stages(data: dict, where: str) -> list[str]:
             raise Invalid(f"{where}: paths[{i}] needs a list of stages")
         stages += [str(s) for s in entry.get("stages") or []]
     return stages
+
+
+def branch_findings(data: dict, where: str, jobs: dict) -> list[str]:
+    """Findings on the declared `branches`: roles, depth of verification and deferred jobs."""
+    declared = data.get("branches") or []
+    if not isinstance(declared, list):
+        return [f"{where}: branches must be a list of branches (OPS-D6)"]
+    findings = []
+    for i, entry in enumerate(declared):
+        if not isinstance(entry, dict) or not entry.get("name"):
+            findings.append(f"{where}: branches[{i}] needs a name (OPS-D6)")
+            continue
+        name, role, depth = entry["name"], entry.get("role"), entry.get("verification")
+        deferred = entry.get("deferred") or []
+        if role not in ROLES:
+            findings.append(f"{where}: branch {name}: role must be one of {', '.join(ROLES)} (OPS-D6)")
+        if depth not in VERIFICATIONS:
+            findings.append(f"{where}: branch {name}: verification must be one of {', '.join(VERIFICATIONS)} (OPS-D6)")
+        elif role in PROMOTION_ROLES and depth != "full":
+            findings.append(f"{where}: branch {name}: a {role} branch is verified in full, not {depth} (OPS-D13)")
+        if not isinstance(deferred, list):
+            findings.append(f"{where}: branch {name}: deferred must be a list of jobs (OPS-D6)")
+            continue
+        if deferred and depth != "light":
+            findings.append(f"{where}: branch {name}: deferred jobs need verification light (OPS-D6)")
+        findings += [f"{where}: branch {name}: deferred job {job} is not in the workflows (OPS-D2)"
+                     for job in sorted(map(str, deferred)) if job not in jobs]
+    return findings
 
 
 def job_line(text: str, job: str) -> int:
@@ -193,7 +235,7 @@ def check_map(tailoring: str) -> list[str]:
     for stage in sorted(set(path_stages(data, tailoring))):
         if stage not in jobs:
             findings.append(f"{tailoring}: paths: no job {stage} in the workflows (OPS-D2)")
-    return findings
+    return findings + branch_findings(data, tailoring, jobs)
 
 
 def loosenings(old: dict[str, Gate], new: dict[str, Gate], old_jobs: dict[str, Job],
@@ -249,10 +291,47 @@ def check_guard(tailoring: str, base: str) -> tuple[list[str], list[str]]:
     return findings, []
 
 
+# ---------------------------------------------------------------- trace
+
+
+def write_trace(started: float, elapsed_s: float, outcome: str) -> None:
+    """Append this run's event in one binary write; a trace that cannot be written is dropped."""
+    folder = os.environ.get(TRACE_VARIABLE, "")
+    if not folder or not os.path.isabs(folder):  # the variable names an absolute path, or nothing is written
+        return
+    try:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(started)) + f".{int(started * 1000) % 1000:03d}Z"
+        event = {"plugin": PLUGIN, "version": VERSION, "skill": "delivery", "script": SCRIPT, "start": stamp,
+                 "duration_ms": int(elapsed_s * 1000), "outcome": outcome}
+        os.makedirs(folder, exist_ok=True)
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
+        fd = os.open(os.path.join(folder, f"{PLUGIN}.jsonl"), flags, 0o644)
+        try:
+            os.write(fd, (json.dumps(event, separators=(", ", ": ")) + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- main
 
 
 def main(argv: list[str] | None = None) -> int:
+    started, clock = time.time(), time.monotonic()
+    outcome = "failed"
+    try:
+        code = run_checks(argv)
+        outcome = OUTCOMES.get(code, "failed")
+        return code
+    except SystemExit:
+        outcome = "not_run"
+        raise
+    finally:
+        write_trace(started, time.monotonic() - clock, outcome)
+
+
+def run_checks(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=["map", "guard"])
     parser.add_argument("--tailoring", default=TAILORING, help=f"tailoring file (default {TAILORING})")
