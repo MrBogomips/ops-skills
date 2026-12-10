@@ -65,6 +65,12 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertFalse(self.traces.exists())
 
+    def test_relative_variable_writes_nothing(self) -> None:
+        result = run_script("ci_metrics.py", "--repo", "o/r", "--input", str(FIXTURES / "clean"),
+                            trace_dir="traces", cwd=str(self.tmp))
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(self.traces.exists())
+
     def test_metrics_run_is_ok_with_phases(self) -> None:
         result = self.metrics("--input", str(FIXTURES / "clean"))
         self.assertEqual(result.returncode, 0)

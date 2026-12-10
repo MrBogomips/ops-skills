@@ -116,8 +116,11 @@ def path_stages(data: dict, where: str) -> list[str]:
 
 def branch_findings(data: dict, where: str, jobs: dict) -> list[str]:
     """Findings on the declared `branches`: roles, depth of verification and deferred jobs."""
+    declared = data.get("branches") or []
+    if not isinstance(declared, list):
+        return [f"{where}: branches must be a list of branches (OPS-D6)"]
     findings = []
-    for i, entry in enumerate(data.get("branches") or []):
+    for i, entry in enumerate(declared):
         if not isinstance(entry, dict) or not entry.get("name"):
             findings.append(f"{where}: branches[{i}] needs a name (OPS-D6)")
             continue
@@ -294,7 +297,7 @@ def check_guard(tailoring: str, base: str) -> tuple[list[str], list[str]]:
 def write_trace(started: float, elapsed_s: float, outcome: str) -> None:
     """Append this run's event in one binary write; a trace that cannot be written is dropped."""
     folder = os.environ.get(TRACE_VARIABLE, "")
-    if not folder:
+    if not folder or not os.path.isabs(folder):  # the variable names an absolute path, or nothing is written
         return
     try:
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(started)) + f".{int(started * 1000) % 1000:03d}Z"

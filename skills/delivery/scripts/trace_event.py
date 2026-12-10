@@ -76,8 +76,8 @@ class Trace:
 
     def finish(self, outcome: str) -> None:
         folder = os.environ.get(VARIABLE, "")
-        identity = manifest() if folder else None
-        if not folder or identity is None or outcome not in OUTCOMES:
+        identity = manifest() if folder and os.path.isabs(folder) else None
+        if not os.path.isabs(folder) or identity is None or outcome not in OUTCOMES:
             return
         plugin, version = identity
         event = {"plugin": plugin, "version": version, "skill": SKILL, "script": self.script,

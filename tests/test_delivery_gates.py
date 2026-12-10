@@ -177,6 +177,12 @@ class BranchesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("deferred job e2e", result.stdout)
 
+    def test_branches_must_be_a_list(self) -> None:
+        self.repo.write(".ops-skills/delivery.md", TAILORING.replace("paths:\n", "branches: main\npaths:\n"))
+        result = self.repo.run("map")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("branches must be a list", result.stdout)
+
     def test_deferred_needs_light(self) -> None:
         result = self.with_branches("{name: develop, role: development, verification: scoped, deferred: [sbom]}")
         self.assertEqual(result.returncode, 1)

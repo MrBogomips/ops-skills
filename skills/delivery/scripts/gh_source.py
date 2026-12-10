@@ -104,7 +104,12 @@ def parse_prs(raw: object) -> list[dict]:
 def parse_caches(raw: object) -> list[dict]:
     if not isinstance(raw, list):
         raise GhFormatError("cache list is not a JSON list")
-    return [_pick(item, CACHE_FIELDS, f"cache entry {index}") for index, item in enumerate(raw)]
+    entries = [_pick(item, CACHE_FIELDS, f"cache entry {index}") for index, item in enumerate(raw)]
+    for index, entry in enumerate(entries):
+        size = entry["size_in_bytes"]
+        if not isinstance(entry["ref"], str) or not isinstance(size, int) or isinstance(size, bool) or size < 0:
+            raise GhFormatError(f"cache entry {index}: ref must be text and size_in_bytes a whole number")
+    return entries
 
 
 def fetch_runs(repo: str, workflow: str | None, branch: str | None, limit: int) -> list[dict]:
@@ -166,6 +171,13 @@ def load_recorded_caches(path: Path) -> tuple[list[dict] | None, str]:
 
 def save_recorded_caches(path: Path, caches: list[dict]) -> None:
     _write_json(path / CACHES_FILE, caches)
+
+
+def drop_recorded_caches(path: Path) -> None:
+    try:
+        (path / CACHES_FILE).unlink(missing_ok=True)
+    except OSError as exc:
+        raise GhError(f"cannot remove {path / CACHES_FILE}: {_one_line(exc.strerror or str(exc))}") from exc
 
 
 def _write_json(path: Path, data: object) -> None:

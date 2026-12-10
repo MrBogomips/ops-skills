@@ -318,6 +318,31 @@ class CliTest(unittest.TestCase):
         self.assertIn("Not measured: no caches.json in the recording.", out)
 
 
+    def test_malformed_recorded_caches_leave_caches_unmeasured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = Path(tmp)
+            for f in (FIXTURES / "clean").iterdir():
+                (rec / f.name).write_bytes(f.read_bytes())
+            (rec / "caches.json").write_text('[{"ref": "refs/heads/main", "size_in_bytes": null}]', encoding="utf-8")
+            code, out, _ = run_main("--repo", "o/r", "--input", str(rec))
+        self.assertEqual(code, 0)
+        self.assertIn("Not measured: cache entry 0", out)
+
+    @POSIX_ONLY
+    def test_failed_cache_fetch_drops_a_stale_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, rec = Path(tmp) / "bin", Path(tmp) / "rec"
+            bin_dir.mkdir()
+            rec.mkdir()
+            (rec / "caches.json").write_text("[]", encoding="utf-8")
+            install_fake_gh(bin_dir, FIXTURES / "clean")
+            (bin_dir / "gh").write_text((bin_dir / "gh").read_text(encoding="utf-8").replace(
+                'elif args[:1] == ["api"]', 'elif False'), encoding="utf-8")
+            code, _, _ = run_main("--repo", "o/r", "--record", str(rec), path=path_with(bin_dir))
+            self.assertEqual(code, 0)
+            self.assertFalse((rec / "caches.json").exists())
+
+
 class CacheUsageTest(unittest.TestCase):
     def test_groups_entries_by_the_ref_that_saved_them(self):
         entries = [{"ref": "refs/heads/main", "size_in_bytes": 2 * 1048576},

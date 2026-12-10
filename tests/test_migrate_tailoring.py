@@ -99,6 +99,12 @@ class MigrateTest(unittest.TestCase):
         data, _ = self.migrated()
         self.assertEqual(data, {"security_policy": "report", "runner_pool": "shared-large"})
 
+    def test_unknown_label_never_overwrites_a_known_key(self) -> None:
+        self.write(OLD, "- Security policy: report\n- Security Policy: enforce\n")
+        self.run_script()
+        data, _ = self.migrated()
+        self.assertEqual(data, {"security_policy": "report", "security_policy_": "enforce"})
+
     def test_wrapped_value_is_read_whole(self) -> None:
         self.write(OLD, "- Cost context: private repository, hosted runners,\n  monthly minutes budget\n")
         self.run_script()

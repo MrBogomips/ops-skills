@@ -72,8 +72,11 @@ def parse(text: str) -> tuple[dict, str]:
         elif label in LISTS:
             items = [v.strip() for v in value.split(",") if v.strip()]
             values[LISTS[label]] = [platform_id(v) for v in items] if label == "Platforms" else items
-        else:
-            values[snake_case(label)] = value  # unknown to this skill: kept, never dropped
+        else:  # unknown to this skill: kept, never dropped, never over a known key
+            key = snake_case(label)
+            while key in values or key in SCALARS.values() or key in LISTS.values():
+                key += "_"
+            values[key] = value
     return values, "\n".join(lines[body_start:]).strip()
 
 

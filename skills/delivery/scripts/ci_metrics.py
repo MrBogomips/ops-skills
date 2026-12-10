@@ -80,11 +80,13 @@ def _caches(args: argparse.Namespace) -> tuple[list[dict] | None, str]:
     Caches are secondary to the runs: a live fetch that fails leaves them unmeasured, with the
     reason, and the report goes on.
     """
-    if args.input:
-        return gh_source.load_recorded_caches(args.input)
     try:
+        if args.input:
+            return gh_source.load_recorded_caches(args.input)
         caches = gh_source.fetch_caches(args.repo)
     except gh_source.GhError as exc:
+        if args.record:
+            gh_source.drop_recorded_caches(args.record)  # never replay caches from an earlier recording
         return None, str(exc)
     if args.record:
         gh_source.save_recorded_caches(args.record, caches)
